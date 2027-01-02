@@ -54,12 +54,15 @@ pub use blocks::library::{clear_library_cache, list_library, read_library_file};
 pub use dimstyle_cli::usable_dim_style_name;
 pub use draw2::breakline::BreaklineOptions;
 pub use draw2::mline::{mline_style_in_use, usable_mline_style_name};
+pub use hyperlink::{LinkTarget, go_to_place, link_target, link_target_of};
 pub use image::is_image_ext;
 pub use layer::state_is_applied as layer_state_is_applied;
 pub use layer::walk::{LayerWalk, WalkLayer};
 pub(crate) use props::UNIT_RANGES;
 pub use props::{MatchProps, text_styles_in_use};
 pub(crate) use props::{current_color_value, set_current_color_value};
+mod paste_special;
+pub use paste_special::{PasteAs, paste_formats, picture_before_text, text_lines as pasted_text_lines};
 mod qselect;
 mod selecttools;
 mod settings;
@@ -105,6 +108,9 @@ pub struct CommandSpec {
     pub shortcut: Option<&'static str>,
     pub aliases: &'static [&'static str],
     pub params: &'static str,
+    /// The top-level names `run` reads from its parameters: [`Session::execute`] refuses any
+    /// other. `None` = not listed yet, so a name the command does not take is ignored.
+    pub takes: Option<&'static [&'static str]>,
     pub enabled: Enabled,
     pub run: Run,
     pub undoable: bool,
@@ -125,6 +131,7 @@ impl CommandSpec {
             shortcut: None,
             aliases: &[],
             params: "",
+            takes: None,
             enabled: has_doc,
             run,
             undoable: true,
@@ -147,6 +154,11 @@ impl CommandSpec {
     }
     pub const fn params(mut self, p: &'static str) -> Self {
         self.params = p;
+        self
+    }
+    /// Lists every top-level parameter name the command reads, so that a misspelt one is refused.
+    pub const fn takes(mut self, names: &'static [&'static str]) -> Self {
+        self.takes = Some(names);
         self
     }
     pub const fn enabled(mut self, e: Enabled) -> Self {
@@ -173,6 +185,15 @@ impl CommandSpec {
     pub const fn report_only_if(mut self, f: Reports) -> Self {
         self.report_only = f;
         self
+    }
+    /// Refuses a parameter name the command does not take, when it lists those it does.
+    pub(crate) fn check_names(&self, p: &Value) -> Result<()> {
+        if let (Some(takes), Some(obj)) = (self.takes, p.as_object())
+            && let Some(k) = obj.keys().find(|k| !takes.contains(&k.as_str()))
+        {
+            return Err(bad(self.id, format!("unknown parameter `{k}`; the parameters are {}", takes.join(", "))));
+        }
+        Ok(())
     }
     pub fn info(&self, s: &Session) -> CommandInfo {
         let e = (self.enabled)(s);
@@ -224,6 +245,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(file::alias_specs());
         v.extend(audit::specs());
         v.extend(edit::specs());
+        v.extend(paste_special::specs());
         v.extend(qselect::specs());
         v.extend(selecttools::specs());
         v.extend(view::specs());
