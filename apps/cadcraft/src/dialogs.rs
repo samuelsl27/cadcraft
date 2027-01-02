@@ -152,6 +152,7 @@ mod tests {
                 Filter::new("Drawings (DWG, DXF)", &["dwg", "dxf", "dwt"]),
                 Filter::new("SVG drawings (SVG, SVGZ)", &["svg", "svgz"]),
                 Filter::new("PDF files (PDF)", &["pdf"]),
+                Filter::new("LandXML surfaces (XML)", &["xml"]),
                 Filter::new("All files", &["*"]),
             ]
         );

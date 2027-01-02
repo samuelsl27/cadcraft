@@ -89,6 +89,22 @@ fn a_landxml_file_is_known_by_its_content_whatever_comes_first() {
     }
 }
 
+/// An accented surface name is kept in the encoding the file declares; where it declares the
+/// wrong one, a note tells that characters were lost.
+#[test]
+fn a_surface_name_is_read_in_the_declared_encoding() {
+    let latin1 = |t: &str| t.replace("Pit/Final", "Excavaci\u{f3}n").chars().map(|c| u8::try_from(u32::from(c)).unwrap()).collect::<Vec<u8>>();
+    let told = |d: &Drawing| d.read_notes.iter().any(|n| n.contains("encoding"));
+
+    let declared = cadcraft_io::read(&latin1(&SITE.replace("UTF-8", "ISO-8859-1")), "x.xml").unwrap();
+    assert_eq!(meshes(&declared)[0].0, "Excavaci\u{f3}n");
+    assert!(!told(&declared), "{:?}", declared.read_notes);
+
+    let wrong = cadcraft_io::read(&latin1(SITE), "x.xml").unwrap();
+    assert_eq!(meshes(&wrong).len(), 1, "the surface is still read");
+    assert!(told(&wrong), "{:?}", wrong.read_notes);
+}
+
 #[test]
 fn a_dxf_named_xml_is_still_read_as_dxf() {
     let dxf = cadcraft_io::write(&Drawing::new_metric(), "a.dxf").unwrap();

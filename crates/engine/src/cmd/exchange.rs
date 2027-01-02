@@ -38,7 +38,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("import", "Import...", run_import)
             .menu(&["File", "Import..."])
             .alias(&["imp"])
-            .params("{path | data: base64, name?: \"x.dwg\"} (DXF or DWG; PDF pages can be imported too), at?: [x,y] (default 0,0), scale?: (default 1) → {imported, handles, layers, styles, blocks, skipped: how many objects kept as read (which cannot be moved or scaled) were left out because `at` or `scale` placed the import elsewhere, zoomed: whether the view moved to the imported objects, which it does only when none of their boxes is in view}"),
+            .params("{path | data: base64, name?: \"x.dwg\"} (DXF, DWG, SVG or the TIN surfaces of a LandXML file; PDF pages can be imported too), at?: [x,y] (default 0,0), scale?: (default 1; a drawing unit of a file other than a PDF comes in as one unit, whatever units the two drawings are in) → {imported, handles, layers, styles, blocks, skipped: how many objects kept as read (which cannot be moved or scaled) were left out because `at` or `scale` placed the import elsewhere, zoomed: whether the view moved to the imported objects, which it does only when none of their boxes is in view, warnings?: what the file holds that was left out or read differently}"),
         CommandSpec::new("pdfimport", "Import PDF...", run_pdfimport)
             .menu(&["File", "Import PDF..."])
             .alias(&["pdfi"])

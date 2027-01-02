@@ -920,6 +920,7 @@ dependencies = [
  "craft-print",
  "craft-svg",
  "craft-xml",
+ "encoding_rs",
  "image",
  "kurbo",
  "lyon_tessellation",

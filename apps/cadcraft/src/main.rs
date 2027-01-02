@@ -1006,7 +1006,7 @@ mod tests {
         let pdf = kinds(&Pick::Pdf);
         assert_eq!(pdf.first(), Some(&vec!["pdf"]));
         assert_eq!(pdf.last(), Some(&vec!["*"]));
-        assert_eq!(kinds(&Pick::Open), [vec!["dwg", "dxf", "dwt"], vec!["svg", "svgz"], vec!["pdf"], vec!["*"]]);
+        assert_eq!(kinds(&Pick::Open), [vec!["dwg", "dxf", "dwt"], vec!["svg", "svgz"], vec!["pdf"], vec!["xml"], vec!["*"]]);
     }
 
     /// A Wayland desktop without the X11 libraries (libxkbcommon-x11 removed, or a package

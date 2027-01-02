@@ -10,12 +10,19 @@
 //! and what lies outside `<Surfaces>` (alignments, COGO points, parcels, pipe networks and the
 //! like). A surface's source data (breaklines, boundaries, contours) is not read either, and is
 //! named too: its faces already follow it.
+//!
+//! Source of the format facts: the public LandXML 1.2 schema,
+//! <http://www.landxml.org/schema/LandXML-1.2/LandXML-1.2.xsd>: the order of a point's numbers
+//! (element `P`), invisible faces (`F`, attribute `i`), surface types (`surfTypeEnum`) and unit
+//! names (`metLinear`, `impLinear`).
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
 use cadcraft_doc::{Common, Drawing, EntityKind, Layer, PolyfaceMesh, Space, is_xml, read_control::ReadControl};
 use cadcraft_geom::Vec3;
 use craft_xml::{Event, Limits, Options};
+use encoding_rs::Encoding;
 
 use crate::{IoError, Result};
 
@@ -55,9 +62,9 @@ pub fn read(bytes: &[u8], control: &ReadControl) -> Result<Drawing> {
     }
     // A file cut short leaves elements open: an error, not a drawing with a part missing.
     let opts = Options { limits: Limits { max_input: MAX_INPUT, ..Limits::DEFAULT }, strict_end_tags: true, ..Options::local() };
-    let text = craft_xml::to_utf8(bytes);
+    let (text, damaged_text) = to_utf8(bytes);
     let mut events = opts.events(&text);
-    let mut r = Reader::default();
+    let mut r = Reader { damaged_text, ..Reader::default() };
     let mut read = 0usize;
     while let Some(e) = events.next().map_err(|e| IoError::Format(format!("LandXML: {e}")))? {
         if read.is_multiple_of(CANCEL_EVERY) && control.cancelled() {
@@ -67,6 +74,29 @@ pub fn read(bytes: &[u8], control: &ReadControl) -> Result<Drawing> {
         r.event(e)?;
     }
     r.finish()
+}
+
+/// The document as UTF-8, and whether some of its text can't be read. craft-xml reads UTF-8 and
+/// UTF-16; text that is neither is read in the encoding its XML declaration names.
+fn to_utf8(bytes: &[u8]) -> (Cow<'_, [u8]>, bool) {
+    let text = craft_xml::to_utf8(bytes);
+    if std::str::from_utf8(&text).is_ok() {
+        return (text, false);
+    }
+    let Some(encoding) = declared_encoding(bytes) else { return (text, true) };
+    let (decoded, damaged) = encoding.decode_without_bom_handling(bytes);
+    (Cow::Owned(decoded.into_owned().into_bytes()), damaged)
+}
+
+/// The encoding named by the XML declaration `bytes` start with, if it is a known one that
+/// writes the declaration itself as ASCII.
+fn declared_encoding(bytes: &[u8]) -> Option<&'static Encoding> {
+    let declaration = bytes.strip_prefix(b"<?xml")?;
+    let declaration = declaration.get(..declaration.iter().take(256).position(|b| *b == b'>')?)?;
+    let value = std::str::from_utf8(declaration).ok()?.split_once("encoding")?.1.trim_start().strip_prefix('=')?.trim_start();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let label = value.get(1..)?.split(quote).next()?;
+    Encoding::for_label(label.as_bytes()).filter(|e| e.is_ascii_compatible())
 }
 
 /// The point ids of one surface, each numbered in the order it is first seen, in a point or in a
@@ -147,6 +177,8 @@ struct Reader {
     bad_faces: usize,
     /// What surfaces were made from (`<Breaklines>`, `<Boundaries>`…), which isn't read.
     source_data: BTreeSet<String>,
+    /// Some of the file's text can't be read in its encoding ([`to_utf8`]).
+    damaged_text: bool,
     /// Top-level elements other than surfaces and the file's own description.
     left_out: BTreeSet<String>,
 }
@@ -371,6 +403,9 @@ impl Reader {
             }
             None if self.units.is_none() => notes.push("LandXML: the file has no `<Units>`, so the drawing keeps its default units".to_string()),
             None => {}
+        }
+        if self.damaged_text {
+            notes.push("LandXML: some characters can't be read in the file's text encoding, so names may show `\u{FFFD}` in their place".to_string());
         }
         let mut not_read: Vec<String> = Vec::new();
         if self.grid_surfaces > 0 {
